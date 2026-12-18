@@ -1,0 +1,16 @@
+APRIMAT — COMO TESTAR
+
+1. Extraia o arquivo ApriMat-projeto.zip.
+2. Abra a pasta aprimat.
+3. Dê dois cliques em index.html para experimentar no computador.
+4. No início, escolha Conteúdos e abra um módulo.
+5. Selecione uma habilidade e escolha uma das modalidades de treino.
+6. O progresso fica salvo neste navegador. Em Configurações, exporte um backup regularmente.
+
+Para experimentar sem extrair o projeto, use também o arquivo ApriMat-demo.html entregue separadamente.
+
+IMPORTANTE
+- Esta é uma primeira versão funcional para testes, não a versão final de lançamento.
+- O app ainda não possui perfil por e-mail ou sincronização entre dispositivos.
+- Para instalar como PWA e usar o cache offline, publique a pasta em um endereço HTTPS. O README.md explica uma opção gratuita com GitHub Pages.
+- Os módulos estão disponíveis, mas algumas habilidades complexas usam exercícios introdutórios. A revisão pedagógica e os testes em celulares reais ainda precisam ser feitos antes de divulgar amplamente.
