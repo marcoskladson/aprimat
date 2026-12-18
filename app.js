@@ -147,18 +147,18 @@ function modeQuestion(skill, mode, level) {
   }
   const q=baseQuestion(skill,level);
   if(mode==='identify') {
-    const wrong=shuffle(RULE_BANK.filter(x=>x!==q.rule)).slice(0,3); return {...q,type:'choice',prompt:`Qual regra ou ideia matemática ajuda a resolver esta questão?\n${q.prompt}`,options:shuffle([q.rule,...wrong]),correct:q.rule};
+    const wrong=shuffle(RULE_BANK.filter(x=>x!==q.rule)).slice(0,3); return {...q,type:'choice',prompt:q.prompt,instruction:'Qual regra se aplica?',options:shuffle([q.rule,...wrong]),correct:q.rule};
   }
   if(mode==='assemble') {
     const correct=q.steps; let variants=[correct, [...correct].reverse(), [correct[1]||correct[0],correct[0],...correct.slice(2)], [...correct.slice(0,1),...correct.slice(2),correct[1]||'Conferir']];
     variants=variants.map(v=>v.filter(Boolean).join(' → ')); variants=[...new Set(variants)]; while(variants.length<4) variants.push(shuffle(correct).join(' → '));
-    return {...q,type:'choice',prompt:`Organize mentalmente a resolução e selecione a sequência correta.\n${q.prompt}`,options:shuffle(variants.slice(0,4)),correct:correct.join(' → ')};
+    return {...q,type:'choice',prompt:q.prompt,instruction:'Escolha a ordem correta.',options:shuffle(variants.slice(0,4)),correct:correct.join(' → ')};
   }
   if(mode==='error') {
     const wrongs=[q.errorText,'A resposta foi copiada sem conferir a operação.','A unidade de medida foi ignorada.'];
-    return {...q,type:'choice',prompt:`A resolução abaixo contém um erro. O que foi feito incorretamente?\n${q.prompt}`,work:q.wrongWork,options:shuffle([q.errorText,...wrongs.filter(x=>x!==q.errorText)]),correct:q.errorText};
+    return {...q,type:'choice',prompt:q.prompt,instruction:'O que está errado?',work:q.wrongWork,options:shuffle([q.errorText,...wrongs.filter(x=>x!==q.errorText)]),correct:q.errorText};
   }
-  return {...q,type:'input',prompt:mode==='review'?`Revisão: resolva a questão.\n${q.prompt}`:q.prompt};
+  return {...q,type:'input',prompt:q.prompt,instruction:mode==='review'?'Revisão rápida':'Resolva a questão.'};
 }
 
 function getRecentKey(skillId, mode) { return `${skillId}|${mode}`; }
@@ -196,36 +196,133 @@ function render() {
   $('#main').focus({preventScroll:true});
 }
 function renderHome() {
-  const practiced=Object.values(state.skillStats).filter(s=>s.correct+s.wrong>0).length;
-  const mastered=[...SKILL_MAP.keys()].filter(id=>masteryLabel(statFor(id))==='Dominado').length;
-  const due=dueSkills(); const recommend=due[0] || [...SKILL_MAP.values()].sort((a,b)=>statFor(a.id).mastery-statFor(b.id).mastery)[0];
-  const last=state.lastSkill?SKILL_MAP.get(state.lastSkill):null;
-  return `<div class="hero"><div><p class="eyebrow">Matemática no seu ritmo</p><h1>Você pode aprender matemática. Um passo de cada vez.</h1><p>Treine regras, pratique com exercícios variados e fortaleça o que ainda precisa de atenção.</p><button class="primary-button" data-action="${last?'continue':'library'}">${last?'Continuar estudando':'Explorar conteúdos'} <span>→</span></button></div><div class="hero-mark" aria-hidden="true">A<span>+</span></div></div>
-    <div class="stats-grid"><div class="stat-card"><div class="stat-label">Habilidades praticadas</div><div class="stat-value">${practiced}</div><div class="stat-note">de ${SKILL_MAP.size} disponíveis</div></div><div class="stat-card"><div class="stat-label">Habilidades dominadas</div><div class="stat-value">${mastered}</div><div class="stat-note">com consolidação registrada</div></div><div class="stat-card"><div class="stat-label">Exercícios respondidos</div><div class="stat-value">${state.answers}</div><div class="stat-note">desde o primeiro uso</div></div><div class="stat-card"><div class="stat-label">Taxa de acerto</div><div class="stat-value">${state.answers?Math.round(state.correct/state.answers*100):0}%</div><div class="stat-note">considerando suas respostas</div></div></div>
-    <div class="recommend-grid"><div class="recommend-card"><div class="mini-label">${due.length?'Revisão recomendada':'Sugestão para começar'}</div><h3>${recommend?escapeHtml(recommend.title):'Explore os conteúdos'}</h3><p>${recommend?escapeHtml(recommend.description):'Escolha um assunto para iniciar.'} ${due.length?'Há habilidades prontas para revisar.':'Comece por um tema que deseja fortalecer.'}</p><button class="primary-button button-small" data-action="start-skill" data-skill="${recommend?.id||''}">Começar treino →</button></div><div class="panel"><div class="section-head"><h3>Seu último estudo</h3><span class="badge neutral">Local</span></div>${last?`<p style="font-weight:750;margin-bottom:4px">${escapeHtml(last.title)}</p><p class="small-muted">${escapeHtml(last.moduleTitle)} · ${masteryLabel(statFor(last.id))}</p><div class="progress-track" style="margin:12px 0"><span style="width:${masteryPercent(statFor(last.id))}%"></span></div><button class="quiet-button button-small" data-action="open-skill" data-skill="${last.id}">Ver opções de treino</button>`:'<p class="small-muted">Seus estudos recentes aparecerão aqui.</p><button class="quiet-button button-small" data-action="library">Ver conteúdos</button>'}</div></div>
-    <section class="content-section"><div class="section-head"><h2>Explore a matemática</h2><button class="text-link" data-action="library">Ver todos os módulos →</button></div><div class="module-grid">${MODULES.slice(0,6).map(renderModuleCard).join('')}</div></section>
-    <section class="content-section"><div class="section-head"><h2>Revisões pendentes</h2><span class="badge ${due.length?'warning':'neutral'}">${due.length} habilidade(s)</span></div>${due.length?`<div class="topic-list">${due.slice(0,4).map(s=>renderTopicCard(s)).join('')}</div>`:'<div class="panel"><p class="small-muted" style="margin:0">Quando você praticar, o ApriMat sugerirá revisões nos intervalos adequados.</p></div>'}</section>`;
+  const practiced = Object.values(state.skillStats).filter(s => s.correct + s.wrong > 0).length;
+  const mastered = [...SKILL_MAP.keys()].filter(id => masteryLabel(statFor(id)) === 'Dominado').length;
+  const due = dueSkills();
+  const last = state.lastSkill ? SKILL_MAP.get(state.lastSkill) : null;
+  const suggested = due[0] || (last ? last : null);
+  return `<section class="home-intro">
+      <p class="eyebrow">APRENDER NO SEU RITMO</p>
+      <h1>Vamos praticar?</h1>
+      <p class="subtitle">Um exercício de cada vez.</p>
+    </section>
+    <section class="home-main-card">
+      <div class="home-main-copy">
+        <span class="home-kicker">${last ? 'SEU ÚLTIMO ASSUNTO' : 'PARA COMEÇAR'}</span>
+        <h2>${last ? escapeHtml(last.title) : 'Escolha por onde começar'}</h2>
+        <p>${last ? escapeHtml(last.moduleTitle) : 'Encontre um tema e pratique no seu ritmo.'}</p>
+      </div>
+      <button class="primary-button" data-action="${last ? 'continue' : 'library'}">${last ? 'Continuar' : 'Ver conteúdos'} <span aria-hidden="true">→</span></button>
+    </section>
+    ${suggested && due.length ? `<section class="home-review-card"><div><span class="home-kicker">REVISÃO SUGERIDA</span><strong>${escapeHtml(suggested.title)}</strong><small>${escapeHtml(suggested.moduleTitle)}</small></div><button class="secondary-button button-small" data-action="start-skill" data-skill="${suggested.id}">Revisar</button></section>` : ''}
+    <section class="home-stats" aria-label="Seu progresso">
+      <div><strong>${state.answers}</strong><span>questões</span></div>
+      <div><strong>${practiced}</strong><span>assuntos praticados</span></div>
+      <div><strong>${mastered}</strong><span>dominados</span></div>
+    </section>
+    <section class="content-section">
+      <div class="section-head"><h2>Comece por um assunto</h2><button class="text-link" data-action="library">Ver todos →</button></div>
+      <div class="module-grid">${MODULES.slice(0, 6).map(renderModuleCard).join('')}</div>
+    </section>`;
 }
-function renderModuleCard(m) { const ids=m.skills.map(s=>s[0]); const done=ids.filter(id=>masteryLabel(statFor(id))==='Dominado').length; return `<button class="module-card" data-action="module" data-module="${m.id}"><div class="module-top"><span class="module-number">MÓDULO ${m.number}</span><span class="module-symbol">${m.symbol}</span></div><h3>${escapeHtml(m.title)}</h3><p>${escapeHtml(m.description)}</p><div class="module-meta"><span>${m.skills.length} habilidades</span><span>${done}/${m.skills.length} dominadas</span></div></button>`; }
-function renderLibrary() { const modules=MODULES.filter(m=>`${m.title} ${m.description} ${m.skills.map(s=>s[1]).join(' ')}`.toLowerCase().includes(searchTerm.toLowerCase())); return `<div class="view-heading"><div><p class="eyebrow">Biblioteca de aprendizagem</p><h1>Conteúdos</h1><p class="subtitle">Escolha um assunto. Você pode começar pelo tema em que sente mais dificuldade.</p></div></div><input class="search-input" id="librarySearch" placeholder="Buscar assunto ou habilidade..." value="${escapeHtml(searchTerm)}" aria-label="Buscar conteúdos"><div class="content-section module-grid">${modules.length?modules.map(renderModuleCard).join(''):'<div class="empty-state"><div class="empty-symbol">⌕</div><h3>Nenhum conteúdo encontrado</h3><p>Tente buscar por outra palavra.</p></div>'}</div>`; }
-function renderModule(moduleId) { const m=MODULES.find(x=>x.id===moduleId); if(!m)return renderLibrary(); return `<div class="view-heading"><div><p class="eyebrow">Módulo ${m.number}</p><h1>${escapeHtml(m.title)}</h1><p class="subtitle">${escapeHtml(m.description)} Escolha uma habilidade para treinar.</p></div><button class="quiet-button button-small" data-action="library">← Todos os módulos</button></div><div class="topic-list">${m.skills.map(s=>renderTopicCard(SKILL_MAP.get(s[0]))).join('')}</div>`; }
-function renderTopicCard(skill) { const s=statFor(skill.id); const status=masteryLabel(s); const badgeClass=status==='Precisa de reforço'?'warning':status==='Não iniciado'?'neutral':''; return `<button class="topic-card" data-action="open-skill" data-skill="${skill.id}"><div class="topic-card-top"><div><h3>${escapeHtml(skill.title)}</h3><p>${escapeHtml(skill.description)}</p></div><span class="badge ${badgeClass}">${status}</span></div><div class="topic-meta"><div class="progress-track" style="flex:1"><span style="width:${masteryPercent(s)}%"></span></div><span class="small-muted">${masteryPercent(s)}%</span></div></button>`; }
-function renderModes(skill) { if(!skill)return renderLibrary(); const modes=[['identify','?','Identifique a regra','Reconheça o princípio necessário.'],['assemble','⇢','Monte a operação','Organize as etapas na ordem correta.'],['complete','□','Complete','Resolva e digite sua resposta.'],['error','!','Encontre o erro','Descubra o que foi feito incorretamente.'],['memory','▦','Jogo da memória','Associe cada questão à sua resposta.'],['review','↻','Revisão adaptativa','Misture exercícios e retome o que precisa de reforço.']]; return `<div class="view-heading"><div><p class="eyebrow">${escapeHtml(skill.moduleTitle)}</p><h1>${escapeHtml(skill.title)}</h1><p class="subtitle">${escapeHtml(skill.description)} Escolha uma forma de praticar.</p></div><button class="quiet-button button-small" data-action="module" data-module="${skill.moduleId}">← Voltar ao módulo</button></div><div class="panel" style="margin-bottom:16px"><div class="section-head"><h3>Seu domínio atual</h3><span class="badge">${masteryLabel(statFor(skill.id))}</span></div><div class="progress-track"><span style="width:${masteryPercent(statFor(skill.id))}%"></span></div><p class="small-muted" style="margin:8px 0 0">${statFor(skill.id).correct} acertos · ${statFor(skill.id).wrong} erros · nível adaptativo ${statFor(skill.id).level}</p></div><div class="mode-grid">${modes.map(([id,icon,title,desc])=>`<button class="mode-card" data-action="start-mode" data-mode="${id}"><span class="mode-symbol">${icon}</span><h3>${title}</h3><p>${desc}</p></button>`).join('')}</div>`; }
+function renderModuleCard(m) {
+  const ids = m.skills.map(s => s[0]);
+  const done = ids.filter(id => masteryLabel(statFor(id)) === 'Dominado').length;
+  const pct = ids.length ? Math.round(done / ids.length * 100) : 0;
+  return `<button class="module-card" data-action="module" data-module="${m.id}">
+    <span class="module-symbol" aria-hidden="true">${m.symbol}</span>
+    <h3>${escapeHtml(m.title)}</h3>
+    <div class="module-meta"><span>${m.skills.length} temas</span><span>${done}/${ids.length}</span></div>
+    <div class="progress-track"><span style="width:${pct}%"></span></div>
+  </button>`;
+}
+function renderLibrary() {
+  const modules = MODULES.filter(m => `${m.title} ${m.description} ${m.skills.map(s => s[1]).join(' ')}`.toLowerCase().includes(searchTerm.toLowerCase()));
+  return `<div class="view-heading compact-heading"><div><p class="eyebrow">BIBLIOTECA</p><h1>Conteúdos</h1></div></div>
+    <input class="search-input" id="librarySearch" placeholder="Buscar assunto..." value="${escapeHtml(searchTerm)}" aria-label="Buscar conteúdos">
+    <div class="content-section module-grid">${modules.length ? modules.map(renderModuleCard).join('') : '<div class="empty-state"><h3>Nenhum assunto encontrado</h3></div>'}</div>`;
+}
+function renderModule(moduleId) {
+  const m = MODULES.find(x => x.id === moduleId);
+  if (!m) return renderLibrary();
+  return `<div class="view-heading compact-heading"><div><p class="eyebrow">MÓDULO ${m.number}</p><h1>${escapeHtml(m.title)}</h1><p class="subtitle">${m.skills.length} temas para praticar</p></div><button class="quiet-button button-small" data-action="library">← Conteúdos</button></div>
+    <div class="topic-list">${m.skills.map(s => renderTopicCard(SKILL_MAP.get(s[0]))).join('')}</div>`;
+}
+function renderTopicCard(skill) {
+  const s = statFor(skill.id);
+  const status = masteryLabel(s);
+  const badgeClass = status === 'Precisa de reforço' ? 'warning' : status === 'Não iniciado' ? 'neutral' : '';
+  const label = status === 'Precisa de reforço' ? 'Reforçar' : status === 'Não iniciado' ? 'Novo' : status === 'Dominado' ? 'Dominado' : 'Em prática';
+  return `<button class="topic-card" data-action="open-skill" data-skill="${skill.id}">
+    <div class="topic-card-top"><h3>${escapeHtml(skill.title)}</h3><span class="badge ${badgeClass}">${label}</span></div>
+    <div class="topic-meta"><div class="progress-track"><span style="width:${masteryPercent(s)}%"></span></div><span class="small-muted">${masteryPercent(s)}%</span></div>
+  </button>`;
+}
+function renderModes(skill) {
+  if (!skill) return renderLibrary();
+  const s = statFor(skill.id);
+  const modes = [
+    ['identify', '?', 'Escolha a regra', 'Regra'],
+    ['assemble', '→', 'Monte a sequência', 'Etapas'],
+    ['complete', '＝', 'Resolva', 'Resposta'],
+    ['error', '!', 'Encontre o erro', 'Atenção'],
+    ['memory', '▦', 'Jogo da memória', 'Memória'],
+    ['review', '↻', 'Revisar', 'Revisão']
+  ];
+  return `<div class="view-heading compact-heading"><div><p class="eyebrow">${escapeHtml(skill.moduleTitle)}</p><h1>${escapeHtml(skill.title)}</h1><p class="subtitle">Escolha um treino.</p></div><button class="quiet-button button-small" data-action="module" data-module="${skill.moduleId}">← Voltar</button></div>
+    <div class="skill-progress-line"><span>${masteryLabel(s)}</span><div class="progress-track"><span style="width:${masteryPercent(s)}%"></span></div><strong>${masteryPercent(s)}%</strong></div>
+    <div class="mode-grid">${modes.map(([id, icon, title, short]) => `<button class="mode-card" data-action="start-mode" data-mode="${id}"><span class="mode-symbol">${icon}</span><h3>${title}</h3><span class="mode-short">${short}</span></button>`).join('')}</div>`;
+}
 function renderExercise() {
-  if(!currentQuestion)return '<div class="empty-state"><h3>Nenhum exercício aberto</h3><button class="primary-button" data-action="library">Ir aos conteúdos</button></div>';
-  const q=currentQuestion; const modeTitles={identify:'Identifique a regra',assemble:'Monte a operação',complete:'Complete',error:'Encontre o erro',memory:'Jogo da memória',review:'Revisão'};
-  let body='';
-  if(q.type==='choice') body=`${q.work?`<div class="work-box">${escapeHtml(q.work)}</div>`:''}<div class="choice-list">${q.options.map((op,i)=>`<button class="choice-button ${selectedChoice===op?'selected':''}" data-action="choose" data-choice="${escapeHtml(op)}" ${submitted?'disabled':''}>${String.fromCharCode(65+i)}. ${escapeHtml(op)}</button>`).join('')}</div>`;
-  else if(q.type==='memory') body=`<p class="small-muted">Toque em uma questão e depois na resposta correspondente.</p><div class="memory-grid">${memoryState.cards.map((card,i)=>`<button class="memory-card ${card.revealed?'revealed':''} ${card.matched?'matched':''}" data-action="memory-card" data-index="${i}" ${card.matched||submitted?'disabled':''}>${card.revealed||card.matched?escapeHtml(card.text):'?'}</button>`).join('')}</div><p class="small-muted">Pares encontrados: ${memoryState.matched.size} de 3</p>`;
-  else body=`<input class="answer-input" id="answerInput" autocomplete="off" inputmode="decimal" placeholder="Digite sua resposta" aria-label="Sua resposta" ${submitted?'disabled':''}><p class="answer-help">Use vírgula ou ponto para números decimais. Para frações, escreva no formato 3/4.</p>`;
-  const feedback=submitted?`<div class="feedback ${currentQuestion.wasCorrect?'success':'error'}"><strong>${currentQuestion.wasCorrect?'Muito bem! Resposta correta.':'Vamos aprender com esse erro.'}</strong><p>${escapeHtml(q.explanation)}</p>${!currentQuestion.wasCorrect?`<p class="solution">Resposta esperada: ${escapeHtml(q.correct ?? q.displayAnswer ?? q.answer)}</p>`:''}</div>`:'';
-  return `<div class="exercise-wrap"><div class="exercise-top"><button class="quiet-button button-small" data-action="modes">← Sair do treino</button><span class="badge">${escapeHtml(q.moduleTitle)}</span></div><div class="exercise-card"><div class="exercise-kind">${modeTitles[q.mode]||'Exercício'} · ${escapeHtml(q.skillTitle)}</div><div class="exercise-prompt">${escapeHtml(q.prompt).replace(/\n/g,'<br>')}</div>${body}${feedback}<div class="exercise-actions">${submitted?`<button class="quiet-button" data-action="another">Outro exercício</button><button class="primary-button" data-action="finish">Concluir</button>`:`<button class="quiet-button" data-action="modes">Voltar</button>${q.type==='memory'?'':`<button class="primary-button" data-action="submit" ${q.type==='choice'&&!selectedChoice?'disabled':''}>Conferir resposta</button>`}`}</div></div><p class="small-muted" style="text-align:center;margin-top:13px">Os exercícios são gerados automaticamente e variam a cada tentativa.</p></div>`;
+  if (!currentQuestion) return '<div class="empty-state"><h3>Nenhum exercício aberto</h3><button class="primary-button" data-action="library">Ver conteúdos</button></div>';
+  const q = currentQuestion;
+  const modeTitles = {identify:'REGRA', assemble:'SEQUÊNCIA', complete:'RESOLVA', error:'ENCONTRE O ERRO', memory:'MEMÓRIA', review:'REVISÃO'};
+  const instruction = q.instruction || (q.mode === 'memory' ? 'Encontre os pares.' : 'Resolva a questão.');
+  const isMath = q.prompt.length < 46 && /[0-9]/.test(q.prompt) && /[=+×÷−<>/?]/.test(q.prompt);
+  let body = '';
+  if (q.type === 'choice') {
+    body = `${q.work ? `<div class="work-box">${escapeHtml(q.work)}</div>` : ''}<div class="choice-list">${q.options.map((op, i) => `<button class="choice-button ${selectedChoice === op ? 'selected' : ''}" data-action="choose" data-choice="${escapeHtml(op)}" ${submitted ? 'disabled' : ''}><span class="choice-letter">${String.fromCharCode(65+i)}</span><span>${escapeHtml(op)}</span></button>`).join('')}</div>`;
+  } else if (q.type === 'memory') {
+    body = `<div class="memory-grid">${memoryState.cards.map((card, i) => `<button class="memory-card ${card.revealed ? 'revealed' : ''} ${card.matched ? 'matched' : ''}" data-action="memory-card" data-index="${i}" ${card.matched || submitted ? 'disabled' : ''}>${card.revealed || card.matched ? escapeHtml(card.text) : '?'}</button>`).join('')}</div><p class="memory-count">${memoryState.matched.size} de 3 pares</p>`;
+  } else {
+    body = `<input class="answer-input" id="answerInput" autocomplete="off" inputmode="decimal" placeholder="Sua resposta" aria-label="Sua resposta" ${submitted ? 'disabled' : ''}>`;
+  }
+  const feedback = submitted ? `<div class="feedback ${q.wasCorrect ? 'success' : 'error'}"><strong>${q.wasCorrect ? 'Correto!' : 'Vamos tentar novamente.'}</strong>${!q.wasCorrect ? `<p class="solution">Resposta: ${escapeHtml(q.correct ?? q.displayAnswer ?? q.answer)}</p>` : ''}<details class="explanation"><summary>Ver explicação</summary><p>${escapeHtml(q.explanation)}</p></details></div>` : '';
+  return `<div class="exercise-wrap">
+    <div class="exercise-top"><button class="quiet-button button-small" data-action="modes">← Voltar</button><span class="exercise-type">${modeTitles[q.mode] || 'EXERCÍCIO'}</span></div>
+    <div class="exercise-card">
+      <div class="exercise-instruction">${escapeHtml(instruction)}</div>
+      <div class="exercise-prompt ${isMath ? 'math' : ''}">${escapeHtml(q.prompt).replace(/\n/g, '<br>')}</div>
+      ${body}${feedback}
+      <div class="exercise-actions">${submitted ? `<button class="quiet-button" data-action="finish">Concluir</button><button class="primary-button" data-action="another">Outro exercício →</button>` : q.type === 'memory' ? '' : `<button class="primary-button full-button" data-action="submit" ${q.type === 'choice' && !selectedChoice ? 'disabled' : ''}>Conferir</button>`}</div>
+    </div>
+  </div>`;
 }
-function renderFolders() { return `<div class="view-heading"><div><p class="eyebrow">Organização pessoal</p><h1>Minhas pastas</h1><p class="subtitle">Agrupe habilidades para estudar do seu jeito. As pastas ficam salvas neste aparelho.</p></div><button class="primary-button button-small" data-action="new-folder">+ Nova pasta</button></div>${state.folders.length?`<div class="folder-list">${state.folders.map(f=>`<div class="folder-card"><div class="module-top"><span class="module-symbol">▤</span><span class="badge">${f.skillIds.length} itens</span></div><h3>${escapeHtml(f.name)}</h3><p>${f.skillIds.map(id=>SKILL_MAP.get(id)?.title).filter(Boolean).slice(0,3).map(escapeHtml).join(' · ')||'Nenhuma habilidade adicionada'}</p><div class="folder-actions"><button class="secondary-button button-small" data-action="open-folder" data-folder="${f.id}">Abrir pasta</button><button class="quiet-button button-small" data-action="edit-folder" data-folder="${f.id}">Editar</button></div></div>`).join('')}</div>`:'<div class="empty-state"><div class="empty-symbol">▤</div><h3>Organize seus estudos</h3><p>Crie pastas para reunir assuntos que deseja revisar.</p><button class="primary-button" data-action="new-folder">Criar primeira pasta</button></div>'}`; }
-function renderProgress() { const practiced=[...SKILL_MAP.values()].filter(s=>statFor(s.id).correct+statFor(s.id).wrong>0); const due=dueSkills(); const mastered=[...SKILL_MAP.values()].filter(s=>masteryLabel(statFor(s.id))==='Dominado'); return `<div class="view-heading"><div><p class="eyebrow">Acompanhamento individual</p><h1>Meu progresso</h1><p class="subtitle">Veja o que está avançando e quais habilidades merecem mais atenção.</p></div><button class="quiet-button button-small" data-action="settings">Configurações</button></div><div class="stats-grid"><div class="stat-card"><div class="stat-label">Questões respondidas</div><div class="stat-value">${state.answers}</div></div><div class="stat-card"><div class="stat-label">Taxa de acerto</div><div class="stat-value">${state.answers?Math.round(state.correct/state.answers*100):0}%</div></div><div class="stat-card"><div class="stat-label">Habilidades praticadas</div><div class="stat-value">${practiced.length}</div></div><div class="stat-card"><div class="stat-label">Dominadas</div><div class="stat-value">${mastered.length}</div></div></div><div class="panel"><div class="section-head"><h2>Habilidades por módulo</h2><span class="badge">${SKILL_MAP.size} no total</span></div>${MODULES.map(m=>{const masteredCount=m.skills.filter(s=>masteryLabel(statFor(s[0]))==='Dominado').length;const practicedCount=m.skills.filter(s=>statFor(s[0]).correct+statFor(s[0]).wrong>0).length;return `<div class="progress-row"><span>${escapeHtml(m.title)}</span><div><div class="progress-track"><span style="width:${Math.round(practicedCount/m.skills.length*100)}%"></span></div><span class="small-muted">${practicedCount} praticadas · ${masteredCount} dominadas</span></div><strong>${Math.round(practicedCount/m.skills.length*100)}%</strong></div>`;}).join('')}</div><div class="content-section panel"><div class="section-head"><h2>Habilidades que precisam de reforço</h2><span class="badge warning">${[...SKILL_MAP.values()].filter(s=>masteryLabel(statFor(s.id))==='Precisa de reforço').length}</span></div>${[...SKILL_MAP.values()].filter(s=>masteryLabel(statFor(s.id))==='Precisa de reforço').slice(0,8).map(renderTopicCard).join('')||'<p class="small-muted" style="margin:0">Ainda não há dificuldades recorrentes registradas. Continue praticando para gerar seu diagnóstico.</p>'}</div><div class="content-section panel"><div class="section-head"><h2>Revisões programadas</h2><span class="badge ${due.length?'warning':'neutral'}">${due.length}</span></div>${due.slice(0,8).map(renderTopicCard).join('')||'<p class="small-muted" style="margin:0">Nenhuma revisão pendente no momento.</p>'}</div>`; }
+function renderFolders() {
+  return `<div class="view-heading compact-heading"><div><p class="eyebrow">ORGANIZAÇÃO</p><h1>Pastas</h1></div><button class="primary-button button-small" data-action="new-folder">+ Nova pasta</button></div>
+    ${state.folders.length ? `<div class="folder-list">${state.folders.map(f => `<div class="folder-card"><div class="module-top"><span class="module-symbol">▤</span><span class="badge">${f.skillIds.length} temas</span></div><h3>${escapeHtml(f.name)}</h3><p>${f.skillIds.map(id => SKILL_MAP.get(id)?.title).filter(Boolean).slice(0,3).map(escapeHtml).join(' · ') || 'Pasta vazia'}</p><div class="folder-actions"><button class="secondary-button button-small" data-action="open-folder" data-folder="${f.id}">Abrir</button><button class="quiet-button button-small" data-action="edit-folder" data-folder="${f.id}">Editar</button></div></div>`).join('')}</div>` : `<div class="empty-state"><h3>Crie sua primeira pasta</h3><button class="primary-button" data-action="new-folder">Nova pasta</button></div>`}`;
+}
+function renderProgress() {
+  const practiced = [...SKILL_MAP.values()].filter(s => statFor(s.id).correct + statFor(s.id).wrong > 0);
+  const due = dueSkills();
+  const mastered = [...SKILL_MAP.values()].filter(s => masteryLabel(statFor(s.id)) === 'Dominado');
+  const needs = [...SKILL_MAP.values()].filter(s => masteryLabel(statFor(s.id)) === 'Precisa de reforço').slice(0,6);
+  return `<div class="view-heading compact-heading"><div><p class="eyebrow">SEU CAMINHO</p><h1>Progresso</h1></div><button class="quiet-button button-small" data-action="settings">Configurações</button></div>
+    <div class="home-stats progress-stats"><div><strong>${state.answers}</strong><span>questões</span></div><div><strong>${practiced.length}</strong><span>assuntos praticados</span></div><div><strong>${mastered.length}</strong><span>dominados</span></div></div>
+    <section class="panel progress-panel"><div class="section-head"><h2>Por módulo</h2><span class="badge">${SKILL_MAP.size} temas</span></div>${MODULES.map(m => { const count = m.skills.filter(s => statFor(s[0]).correct + statFor(s[0]).wrong > 0).length; return `<div class="progress-row"><span>${escapeHtml(m.title)}</span><div class="progress-track"><span style="width:${Math.round(count/m.skills.length*100)}%"></span></div><strong>${count}/${m.skills.length}</strong></div>`; }).join('')}</section>
+    <section class="content-section panel"><div class="section-head"><h2>Precisa de reforço</h2><span class="badge warning">${needs.length}</span></div>${needs.length ? `<div class="topic-list">${needs.map(renderTopicCard).join('')}</div>` : '<p class="small-muted">Nenhuma dificuldade recorrente identificada.</p>'}</section>
+    <section class="content-section panel"><div class="section-head"><h2>Revisões</h2><span class="badge ${due.length ? 'warning' : 'neutral'}">${due.length}</span></div>${due.length ? `<div class="topic-list">${due.slice(0,6).map(renderTopicCard).join('')}</div>` : '<p class="small-muted">Suas revisões aparecerão aqui.</p>'}</section>`;
+}
 function renderFolderEditor() { const folder=state.folders.find(f=>f.id===editingFolderId); if(!folder)return renderFolders(); return `<div class="view-heading"><div><p class="eyebrow">Organização pessoal</p><h1>Editar pasta</h1><p class="subtitle">Dê um nome à pasta e escolha as habilidades que deseja reunir.</p></div><button class="quiet-button button-small" data-action="folders">← Voltar</button></div><div class="panel"><label for="folderName"><strong>Nome da pasta</strong></label><input class="search-input" id="folderName" value="${escapeHtml(folder.name)}" maxlength="50" style="margin:8px 0 18px"><h3>Escolha os assuntos</h3>${MODULES.map(m=>`<div class="content-section"><h3>${escapeHtml(m.title)}</h3>${m.skills.map(s=>`<label class="setting-row" style="justify-content:flex-start;margin:7px 0;cursor:pointer"><input type="checkbox" class="folder-skill" value="${s[0]}" ${folder.skillIds.includes(s[0])?'checked':''} style="width:19px;height:19px;accent-color:var(--green)"><span>${escapeHtml(s[1])}<span class="small-muted" style="display:block">${escapeHtml(s[2])}</span></span></label>`).join('')}</div>`).join('')}<div class="exercise-actions"><button class="quiet-button" data-action="folders">Cancelar</button><button class="primary-button" data-action="save-folder">Salvar pasta</button></div></div>`; }
-function renderSettings() { return `<div class="view-heading"><div><p class="eyebrow">Preferências</p><h1>Configurações</h1><p class="subtitle">Seus dados permanecem neste aparelho nesta primeira versão.</p></div></div><div class="settings-list"><div class="setting-row"><div><strong>Backup dos estudos</strong><p>Exporte ou restaure seu progresso em arquivo.</p></div><button class="secondary-button button-small" data-action="backup">Exportar</button></div><div class="setting-row"><div><strong>Reiniciar progresso</strong><p>Apaga respostas, histórico e domínio das habilidades.</p></div><button class="danger-button button-small" data-action="reset">Reiniciar</button></div><div class="setting-row"><div><strong>Versão do ApriMat</strong><p>Protótipo funcional local · v0.1.0</p></div><span class="badge">PT-BR</span></div><div class="setting-row"><div><strong>Privacidade</strong><p>Sem cadastro, anúncios, rastreamento ou envio de dados.</p></div><span class="badge">Local</span></div></div>`; }
-
+function renderSettings() {
+  return `<div class="view-heading compact-heading"><div><p class="eyebrow">PREFERÊNCIAS</p><h1>Configurações</h1></div></div>
+    <div class="settings-list">
+      <div class="setting-row"><div><strong>Backup</strong><p>Salvar ou restaurar seus estudos.</p></div><button class="secondary-button button-small" data-action="backup">Exportar</button></div>
+      <div class="setting-row"><div><strong>Reiniciar progresso</strong><p>Apagar o histórico deste aparelho.</p></div><button class="danger-button button-small" data-action="reset">Reiniciar</button></div>
+      <div class="setting-row"><div><strong>Privacidade</strong><p>Seus dados ficam neste aparelho.</p></div><span class="badge">Local</span></div>
+      <div class="setting-row"><div><strong>ApriMat</strong><p>Versão 0.2 · Português brasileiro</p></div><span class="badge">Gratuito</span></div>
+    </div>`;
+}
 function startSkill(skillId) { const skill=SKILL_MAP.get(skillId); if(!skill)return; activeSkill=skill; activeModule=skill.moduleId; screen='modes'; render(); }
 function startMode(mode) { if(!activeSkill)return; activeMode=mode; if(mode==='memory'){currentQuestion=createExercise(activeSkill,'memory');const cards=[];currentQuestion.pairs.forEach((p,i)=>{cards.push({pair:i,side:'left',text:p.left,revealed:false,matched:false});cards.push({pair:i,side:'right',text:p.right,revealed:false,matched:false});}); memoryState={cards:shuffle(cards),selected:null,matched:new Set()};} else {currentQuestion=createExercise(activeSkill,mode);memoryState=null;} selectedChoice=null;submitted=false;screen='exercise';render(); }
 function recordResult(skillId, correct) { const s=statFor(skillId); state.answers++; if(correct){state.correct++;s.correct++;s.streak++;s.mastery=Math.min(100,Math.round(s.mastery+Math.max(5,13-(s.streak>4?4:s.streak))));s.level=Math.min(4,s.level+(s.streak>=3?1:0));if(s.streak>=3)s.streak=0;s.intervalDays=s.intervalDays===0?1:s.intervalDays===1?3:s.intervalDays===3?7:s.intervalDays===7?14:30;s.dueAt=Date.now()+s.intervalDays*86400000;}else{s.wrong++;s.streak=0;s.mastery=Math.max(0,Math.round(s.mastery-8));s.level=Math.max(1,s.level-1);s.intervalDays=0;s.dueAt=Date.now()+20*60*1000;}s.lastSeen=Date.now();saveState(); }
@@ -234,7 +331,7 @@ function answersMatch(user, expected) { const u=normalizeAnswer(user); const e=n
 function submitAnswer() { if(!currentQuestion||submitted)return; let answer=''; if(currentQuestion.type==='choice')answer=selectedChoice||''; else answer=$('#answerInput')?.value||''; if(!answer.trim()){toast('Digite ou selecione uma resposta.');return;} const correct=answersMatch(answer,currentQuestion.correct||currentQuestion.answer); currentQuestion.wasCorrect=correct;submitted=true;recordResult(currentQuestion.skillId,correct);render(); }
 function completeMemory() { if(memoryState.matched.size===3&&!submitted){submitted=true;currentQuestion.wasCorrect=true;recordResult(activeSkill.id,true);render();toast('Todos os pares encontrados!');} }
 function newExercise() { if(activeSkill&&activeMode)startMode(activeMode); }
-function openFolder(folderId) { const folder=state.folders.find(f=>f.id===folderId); if(!folder)return; const skills=folder.skillIds.map(id=>SKILL_MAP.get(id)).filter(Boolean); const view=$('#view'); view.innerHTML=`<div class="view-heading"><div><p class="eyebrow">Minha organização</p><h1>${escapeHtml(folder.name)}</h1><p class="subtitle">Habilidades reunidas nesta pasta.</p></div><button class="quiet-button button-small" data-action="folders">← Pastas</button></div><div class="topic-list">${skills.map(renderTopicCard).join('')||'<div class="empty-state"><p>Esta pasta ainda não possui habilidades.</p></div>'}</div>`;screen='folderDetail';}
+function openFolder(folderId) { const folder=state.folders.find(f=>f.id===folderId); if(!folder)return; const skills=folder.skillIds.map(id=>SKILL_MAP.get(id)).filter(Boolean); const view=$('#view'); view.innerHTML=`<div class="view-heading"><div><p class="eyebrow">Minha organização</p><h1>${escapeHtml(folder.name)}</h1><p class="subtitle">${skills.length} temas</p></div><button class="quiet-button button-small" data-action="folders">← Pastas</button></div><div class="topic-list">${skills.map(renderTopicCard).join('')||'<div class="empty-state"><p>Esta pasta ainda não possui habilidades.</p></div>'}</div>`;screen='folderDetail';}
 function createFolder() { const name=prompt('Nome da nova pasta:'); if(!name||!name.trim())return; const folder={id:`folder-${Date.now()}`,name:name.trim().slice(0,50),skillIds:[]}; state.folders.push(folder);saveState();render();toast('Pasta criada. Edite para adicionar habilidades.'); }
 function editFolder(folderId) { editingFolderId=folderId; screen='folderEdit'; render(); }
 function saveFolderEdit() { const folder=state.folders.find(f=>f.id===editingFolderId); if(!folder)return; const name=$('#folderName')?.value.trim(); if(name)folder.name=name.slice(0,50); folder.skillIds=$$('.folder-skill:checked').map(el=>el.value); saveState(); screen='folders'; render(); toast('Pasta atualizada.'); }
